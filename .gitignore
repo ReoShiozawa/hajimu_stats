@@ -1,0 +1,4 @@
+*.hjp
+*.dSYM/
+__pycache__/
+.DS_Store

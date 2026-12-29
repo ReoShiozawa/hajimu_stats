@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "name": "hajimu_stats",
+  "version": "0.1.0",
+  "description": "統計検定、分布と区間推定",
+  "author": "Reo Shiozawa",
+  "license": "MIT",
+  "language": "C++17",
+  "entry": "hajimu_stats.hjp",
+  "platforms": [
+    "macos"
+  ],
+  "dependencies": {},
+  "build": "make"
+}
