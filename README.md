@@ -2,7 +2,7 @@
 
 ## 公式パッケージの導入
 
-v0.1.0 は macOS arm64 向けです。はじむ v1.6.0 で検証しています。
+v0.1.1 の対象は macOS arm64、Linux x64（Ubuntu 24.04）、Windows x64（MSYS2 UCRT64）です。はじむ v1.6.0 を使用します。
 新しいプロジェクトでは最初に `nihongo pkg init` を実行します。
 
 ```sh
@@ -16,6 +16,16 @@ nihongo pkg add hajimu_stats
 macOS arm64、/opt/homebrew/opt/boost の Boost 1.88.0 で検証しています。
 
 ## 実行
+
+ビルドには C++17 と Boost.Math のヘッダーが必要です。
+
+- Ubuntu 24.04 x64: `g++ make libboost-dev python3`。標準のヘッダー検索パスを使用します。
+- Windows x64: MSYS2 UCRT64 の `make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-boost mingw-w64-ucrt-x86_64-python`。
+- macOS arm64: Xcode Command Line Tools と Homebrew の `boost`。
+
+Windows の試験は UCRT64 シェルからネイティブ Python 3 を使用し、
+`make test HAJIMU=C:/path/to/hajimu.exe` のように指定します。
+Linux は `make test HAJIMU=/absolute/path/to/nihongo`。Python は試験専用です。
 
 このフォルダで以下を実行してください。別の Boost を使う場合は make に
 BOOST=/path/to/boost を指定します。ヘッダーだけを使用し、実行時に Boost の共有ライブラリや Python は不要です。

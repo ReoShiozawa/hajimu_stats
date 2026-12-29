@@ -13,6 +13,10 @@ HAJIMU_PLUGIN_ABI_EXPORT()
 #include <iomanip>
 #include <fstream>
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <tuple>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -27,7 +31,7 @@ static thread_local string errorText;
 static void check(bool ok, string message) {
     if (!ok) throw runtime_error(message);
 }
-// Windows公式版(v1.5.2)はMSVCRT、プラグインはUCRT64。
+// Windows公式版はMSVCRT、プラグインはUCRT64。
 // 本体に所有権を渡す文字列・配列だけを本体と同じヒープで確保する。
 #if defined(_WIN32) && !defined(HAJIMU_HOST_UCRT)
 template<class T> static T hostFunction(const char* name){
@@ -180,7 +184,7 @@ template<Value(*fn)(int,Args),int arity> static Value safe(int n,Value* a){
 }
 #define API(j,e,f,n) {j,safe<f,n>,n,n},{e,safe<f,n>,n,n}
 #ifndef PACKAGE_VERSION
-#define PACKAGE_VERSION "0.1.0"
+#define PACKAGE_VERSION "0.1.1"
 #endif
 #define PLUGIN(name,...) \
 extern "C" HAJIMU_PLUGIN_EXPORT HajimuPluginInfo* hajimu_plugin_init(){ \

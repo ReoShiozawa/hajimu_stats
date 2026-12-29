@@ -9,7 +9,8 @@ exe = Path(sys.argv[1]).resolve()
 
 
 def execute(path):
-    r = subprocess.run([exe, path], cwd=root, text=True, capture_output=True, timeout=30)
+    r = subprocess.run([exe.as_posix(), path.as_posix()], cwd=root, encoding="utf-8",
+                       errors="replace", capture_output=True, timeout=30)
     if r.returncode or r.stderr:
         raise RuntimeError((r.stdout[-300:], r.stderr[:800]))
     return r.stdout.splitlines()
@@ -19,7 +20,7 @@ assert execute(root / "examples/quickstart.jp") == [
     "3", "5", "[-1.71791, 6.94269, 0.129864]", "[1.03676, 4.96324]",
     "1", "[0.02, 0.04, 0.04, 0.008]"]
 
-source = [f'取り込む "{root}/hajimu_stats.hjp" として S',
+source = [f'取り込む "{root.as_posix()}/hajimu_stats.hjp" として S',
           'var x = ベクトル([1,2,3,4,5])', 'var y = [1,2,3]']
 checks = []
 
