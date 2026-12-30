@@ -184,7 +184,7 @@ template<Value(*fn)(int,Args),int arity> static Value safe(int n,Value* a){
 }
 #define API(j,e,f,n) {j,safe<f,n>,n,n},{e,safe<f,n>,n,n}
 #ifndef PACKAGE_VERSION
-#define PACKAGE_VERSION "0.1.1"
+#define PACKAGE_VERSION "0.2.0"
 #endif
 #define PLUGIN(name,...) \
 extern "C" HAJIMU_PLUGIN_EXPORT HajimuPluginInfo* hajimu_plugin_init(){ \

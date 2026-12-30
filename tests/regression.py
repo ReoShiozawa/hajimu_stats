@@ -66,6 +66,18 @@ known("covariance", "y,[2,4,6]", 2)
 known("pearson", "x,[5,4,3,2,1]", -1)
 known("スピアマン", "y,[1,1,2]", 0.866025403784)
 known("pearson_test", "y,[1,2,1]", [0,1,1])
+known("単回帰","x,[2,4,5,4,5]",[2.2,.6,.6,.894427191,3,.28284271247])
+known("linear_regression","[1000000000001,1000000000002,1000000000003],[3,5,7]",[-1999999999999,2,1,0,1,0])
+known("回帰区間","x,[2,4,5,4,5],3,0.95",[4,2.727021477886,5.272978522114,.881852167299,7.1181478327])
+known("regression_intervals","[1,2,3],[4,4,4],6,0.95",[4,4,4,4,4])
+source.append('var diagRows=S["regression_diagnostics"](x,[2,4,5,4,5])')
+verify('abs(diagRows[0][4]-1.5)<0.00000001')
+verify('is_null(S["回帰診断"]([1,1,2],[1,2,3])[2][3])')
+verify('is_null(S["回帰診断"](y,[2,4,6])[0][4])')
+known("順位和検定","[1,2,2],[2,3,4]",[1,-1.62308613516,None,1/9])
+known("mann_whitney","[1,3],[1,3]",[2,0,1,.5])
+known("順位分散分析","[[1,2],[3,4],[5,6]]",[32/7,2,.101701392304])
+known("kruskal_wallis","行列([[1,1],[2,2]])",[3,1,.08326451666])
 known("one_sample_t", "y,0", [3.464101615138,2,0.074179900227])
 known("対応あり検定", "[2,4,6],y", [3.464101615138,2,0.074179900227])
 known("welch_t", "y,[2,4,6]", [-1.549193338483,2.941176470588,None])
@@ -90,6 +102,21 @@ known("bonferroni", "[0.8,0.02]", [1,0.04])
 known("bh", "[0.2,0.01,0.01]", [0.2,0.015,0.015])
 known("bootstrap_mean", "ベクトル([1,3]),0.95,1000,42", [1,3])
 known("中央値ブートストラップ", "[7,7,7],0.95,100,0", [7,7])
+known("平均補正区間", "[4,4,4],0.95,100,42", [4,4])
+known("bca_median", "[1,2,3,4,5],0.99,5000,7", [1,5])
+source.append('var ci=S["bca_mean"]([0,1,2,3,40],0.9,3000,42)')
+verify('ci==S["平均補正区間"]([0,1,2,3,40],0.9,3000,42)')
+verify('ci[0]<9.2 and ci[1]>9.2')
+verify('ci[1]>S["bootstrap_mean"]([0,1,2,3,40],0.9,3000,42)[1]')
+verify('S["中央値補正区間"]([1,2,4,6],0.9,2000,3)[0]<3')
+known("binary_ranking","[0,0,1,1],[0.1,0.4,0.35,0.8]",[.75,5/6])
+known("二値順位評価","[0,1,0,1],ベクトル([5,5,5,5])",[.5,.5])
+known("binary_ranking","[0,1],[1,0]",[0,.5])
+verify('S["閾値評価表"]([0,1,1,0],[0,1,1,0])[0]==[1,0,1,1,1,2,0,0,2]')
+verify('S["threshold_curve"]([1,0,1,0],[0,0,1,1])==S["threshold_curve"]([0,1,0,1],[0,0,1,1])')
+known("確率校正評価","[0,1,1,0],[0,0.5,1,0.5],2",[.125,0])
+known("calibration","[0,1,1,0],[0,0.5,0.5,0],2",[.125,.25])
+verify('S["calibration"]([0,1],[0,1],4)[2]==[[0,0.25,1,0,0],[0.75,1,1,1,1]]')
 for name, args, density, cdf, q in [
     ("normal","0,1",0.398942280401,0.5,0),
     ("t","1",0.159154943092,0.75,1),
@@ -107,7 +134,32 @@ known("二項確率","5,4,0.5",0)
 known("正規分位点","0.975,0,1",1.95996398454)
 verify('絶対値(S["正規上側"](9,0,1)*1000000000000000000-0.112858840595) < 0.000000001')
 
+known("分類評価","[2,2,1,1],[2,1,1,1],[2,1,0]",[.75,(2/3+.8)/3,(2/3+.8)/2,.75])
+source.append('var report=S["weighted_classification_report"]([0,1,2],[0,0,0],[1,0,2],[3,1,0])')
+verify('report[4]==[[0,1,0],[0,3,0],[0,0,0]]')
+verify('report[5][0]==[1,0,0,0,1]')
+verify('abs(report[3]-0.5)<0.000001')
+known("多クラス確率評価","[1,2],matrix([[0.5,0.5],[0.5,0.5]]),[2,1],2",[.5,1,.69314718056,.5])
+known("probability_scores","[10],[[0,0,1]],[10,20,30],1",[0,0,34.53877639491,2])
+known("regression_scores","[1,2,3],[2,2,1]",[1,(5/3)**.5,-1.5,-1/3,2])
+known("回帰評価","[3,3],[3,3]",[0,0,1,0,0])
+known("重み付回帰評価","[1,1,4],[1,3,500],[3,1,0]",[.5,1,0,.5,2])
+known("weighted_regression_scores","[0,2],[2,2],[1,3]",[.5,1,-1/3,.5,2])
+known("interval_scores","[0,1,2,3],[1,1,1,1],[2,2,2,2],0.8",[.5,1,6,.25,.25])
 bad = [
+    ("classification_report","y,y,[1,2]"),("分類評価","y,y,[1,1,2,3]"),
+    ("重み付分類評価","y,y,y,[0,0,0]"),("重み付分類評価","y,y,y,[1,1,-1]"),
+    ("probability_scores","[1],[[0.5,0.3]],[1,2],1"),("probability_scores","[1],[[0,1]],[1,2],3"),
+    ("probability_scores","[1],[[1]],[1,2],1"),("多クラス確率評価","[1],[[2,-1]],[1,2],2"),
+    ("regression_scores","x,y"),("weighted_regression_scores","x,x,[1]"),
+    ("予測区間評価","[1],[1],[0],0.9"),("interval_scores","y,y,y,0"),
+    ("回帰診断","x,y"),("linear_regression","[2,2,2],y"),
+    ("regression_intervals","x,x,2,1"),("mann_whitney","[1],[1]"),
+    ("順位分散分析","[[1,1],[1,1]]"),
+    ("bca_mean","[1,2],0.9,1000,0"),("bca_median","x,0.99,10,0"),
+    ("binary_ranking","[1,1],[1,1]"), ("threshold_curve","[0,2],[1,1]"),
+    ("二値順位評価","[1,0],[1]"), ("calibration","[0,1],[0,1.1],10"),
+    ("確率校正評価","[1],[1],0"),
     ("fisher_exact","[[1,2,3],[4,5,6]]"), ("fisher_exact","[[0,0],[2,3]]"),
     ("フィッシャー正確検定","[[1.5,1],[2,3]]"), ("fisher_exact","[[1000000,1],[2,3]]"),
     ("sign_test","x,y"), ("符号検定","x,x"),
@@ -136,4 +188,6 @@ with tempfile.TemporaryDirectory(dir=root) as tmp:
     assert len(out)==len(checks), (len(out),len(checks))
     failures = [expr for expr,got in zip(checks,out) if got!="真"]
     assert not failures, failures
-print(f"PASS quickstart + {len(checks)} checks including {len(bad)} errors")
+assert len(execute(root / "examples/advanced.jp"))==4
+assert execute(root / "examples/workflow.jp")==["0.75","1","0.5"]
+print(f"PASS quickstart + advanced + workflow + {len(checks)} checks including {len(bad)} errors")

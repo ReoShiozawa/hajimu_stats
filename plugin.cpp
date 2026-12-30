@@ -293,6 +293,8 @@ Value fisherExact(int,Args a) {
 Value chiResult(double stat,double df) {
     return arrayResult({stat,df,bm::cdf(bm::complement(bm::chi_squared(df),stat))});
 }
+#include "regression.hpp"
+#include "prediction.hpp"
 Value goodness(int,Args a) {
     auto obs=sample(a[0],2),exp=sample(a[1],2);
     check(obs.size()==exp.size(),"カテゴリ数の不一致");
@@ -369,8 +371,34 @@ template<int method> Value adjust(int,Args a) {
     return arrayResult(p);
 }
 
-template<bool med> Value bootstrap(int,Args a) {
-    auto x=sample(a[0],2);
+// BCaの加速係数。平均は観測値の偏差に比例するため、全標本の再計算は不要。
+// 中央値は1件抜いた後の中央の添字だけを元の整列済み列に写す。
+template<bool med> double acceleration(Vec x) {
+    size_t n=x.size();
+    if constexpr(med) {
+        sort(x.begin(),x.end());
+        Vec jack(n);
+        for(size_t i=0;i<n;++i){
+            auto kept=[&](size_t j){return x[j+(j>=i)];};
+            jack[i]=kept((n-2)/2)*.5+kept((n-1)/2)*.5;
+        }
+        x.swap(jack);
+    }
+    double center=average(x),scale=0;
+    for(double& v:x) {
+        v=finiteResult(med?center-v:v-center);
+        scale=max(scale,abs(v));
+    }
+    if(scale==0) return 0;
+    Sum square,cube;
+    for(double v:x){
+        double d=v/scale;
+        square.add(d*d); cube.add(d*d*d);
+    }
+    return cube.get()/(6*pow(square.get(),1.5));
+}
+template<bool med,bool bca=false> Value bootstrap(int,Args a) {
+    auto x=sample(a[0],bca?3:2);
     double alpha=tail(a[1]);
     int reps=integer(a[2],100,1000000);
     check(x.size()<=50000000u/reps,"再標本化の総数が上限を超えました");
@@ -387,7 +415,88 @@ template<bool med> Value bootstrap(int,Args a) {
         }
     }
     sort(estimates.begin(),estimates.end());
+    if constexpr(bca){
+        if(estimates.front()==estimates.back()) return arrayResult({estimates.front(),estimates.back()});
+        double observed;
+        if constexpr(med){sort(x.begin(),x.end()); observed=quant(x,.5);}
+        else observed=average(x);
+        auto range=equal_range(estimates.begin(),estimates.end(),observed);
+        double rank=(range.first-estimates.begin())+.5*(range.second-range.first);
+        bm::normal norm;
+        double bias=bm::quantile(norm,clamp(rank,.5,reps-.5)/reps);
+        double acc=acceleration<med>(std::move(x));
+        double z=bm::quantile(norm,alpha);
+        auto adjusted=[&](double q){
+            double v=bias+q,den=1-acc*v;
+            check(den>0,"BCa補正が不安定です。標本や信頼水準を確認してください");
+            return quant(estimates,bm::cdf(norm,bias+v/den));
+        };
+        return arrayResult({adjusted(z),adjusted(-z)});
+    }
     return arrayResult({quant(estimates,alpha),quant(estimates,1-alpha)});
+}
+template<bool med> Value corrected(int n,Args a){return bootstrap<med,true>(n,a);}
+
+struct BinarySample {
+    Vec labels,scores;
+    int positives=0;
+    explicit BinarySample(Args a){
+        int n=vectorLength(a[0]);
+        check(n>0 && n<=1000000 && n==vectorLength(a[1]),"正解とスコアは同じ長さの1〜100万件です");
+        labels=sample(a[0]); scores=sample(a[1]);
+        for(double y:labels){
+            check(y==0 || y==1,"正解は0または1です");
+            positives+=int(y);
+        }
+    }
+};
+template<bool table> Value binaryRanking(int,Args a){
+    BinarySample data(a);
+    int n=int(data.labels.size()),pos=data.positives,neg=n-pos;
+    check(pos && neg,"陽性と陰性の両方が必要です");
+    vector<int> order(n);
+    iota(order.begin(),order.end(),0);
+    sort(order.begin(),order.end(),[&](int i,int j){return data.scores[i]>data.scores[j];});
+    vector<Vec> rows;
+    double tp=0,fp=0,area=0,ap=0;
+    for(int i=0;i<n;){
+        double threshold=data.scores[order[i]],oldTp=tp,oldFp=fp;
+        // 同点群は一度に判定する。ROCは台形、APは再現率の増分による重み付き和。
+        do {
+            if(data.labels[order[i]]) ++tp; else ++fp;
+        } while(++i<n && data.scores[order[i]]==threshold);
+        double precision=tp/(tp+fp);
+        area+=(fp-oldFp)*(tp+oldTp)/2;
+        ap+=(tp-oldTp)*precision;
+        if constexpr(table){
+            check(rows.size()<100000,"しきい値は10万種類までです");
+            rows.push_back({threshold,fp/neg,tp/pos,precision,2*tp/(pos+tp+fp),tp,fp,pos-tp,neg-fp});
+        }
+    }
+    if constexpr(!table) return arrayResult({area/(double(pos)*neg),ap/pos});
+    auto out=hajimu_array();
+    for(auto& row:rows) hajimu_array_push(&out,arrayResult(row));
+    return out;
+}
+Value calibration(int,Args a){
+    BinarySample data(a);
+    int k=integer(a[2],1,1000);
+    Vec counts(k),pred(k),hits(k);
+    double squared=0,error=0;
+    for(size_t i=0;i<data.labels.size();++i){
+        double p=prob(data.scores[i]),y=data.labels[i];
+        int j=min(k-1,int(p*k));
+        ++counts[j]; pred[j]+=p; hits[j]+=y;
+        squared+=(p-y)*(p-y);
+    }
+    auto rows=hajimu_array();
+    for(int i=0;i<k;++i) if(counts[i]){
+        error+=abs(pred[i]-hits[i]);
+        hajimu_array_push(&rows,arrayResult({double(i)/k,double(i+1)/k,counts[i],pred[i]/counts[i],hits[i]/counts[i]}));
+    }
+    auto out=arrayResult({squared/data.labels.size(),error/data.labels.size()});
+    hajimu_array_push(&out,rows);
+    return out;
 }
 
 enum Op {density,lower,upper,inverse};
@@ -466,6 +575,11 @@ PLUGIN("hajimu_stats",
     API("ピアソン","pearson",association<1>,2),
     API("スピアマン","spearman",association<2>,2),
     API("相関検定","pearson_test",association<3>,2),
+    API("単回帰","linear_regression",regression,2),
+    API("回帰区間","regression_intervals",regressionCI,4),
+    API("回帰診断","regression_diagnostics",regressionDiagnostics,2),
+    API("順位和検定","mann_whitney",rankTest<true>,2),
+    API("順位分散分析","kruskal_wallis",rankTest<false>,1),
     API("一標本検定","one_sample_t",oneSample,2),
     API("ウェルチ検定","welch_t",welch,2),
     API("対応あり検定","paired_t",paired,2),
@@ -483,6 +597,17 @@ PLUGIN("hajimu_stats",
     API("多重検定補正","bh",adjust<2>,1),
     API("平均ブートストラップ","bootstrap_mean",bootstrap<false>,4),
     API("中央値ブートストラップ","bootstrap_median",bootstrap<true>,4),
+    API("平均補正区間","bca_mean",corrected<false>,4),
+    API("中央値補正区間","bca_median",corrected<true>,4),
+    API("二値順位評価","binary_ranking",binaryRanking<false>,2),
+    API("閾値評価表","threshold_curve",binaryRanking<true>,2),
+    API("分類評価","classification_report",classificationReport,3),
+    API("重み付分類評価","weighted_classification_report",classificationReport,4),
+    API("多クラス確率評価","probability_scores",probabilityScores,4),
+    API("回帰評価","regression_scores",regressionScores,2),
+    API("重み付回帰評価","weighted_regression_scores",regressionScores,3),
+    API("予測区間評価","interval_scores",intervalScores,4),
+    API("確率校正評価","calibration",calibration,3),
     API("正規密度","normal_pdf",normalDist<density>,3),
     API("正規累積","normal_cdf",normalDist<lower>,3),
     API("正規上側","normal_sf",normalDist<upper>,3),

@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "name": "hajimu_stats",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "統計検定、分布と区間推定",
   "author": "Reo Shiozawa",
   "license": "MIT",
