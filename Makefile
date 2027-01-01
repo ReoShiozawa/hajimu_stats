@@ -18,3 +18,4 @@ $(TARGET): plugin.cpp $(wildcard *.hpp *.h) Makefile
 	$(CXX) $(CXXFLAGS) -I. $(BOOST_FLAGS) -fPIC -shared plugin.cpp $(WIN_LINK) $(LDLIBS) -o $@
 test: all
 	python3 tests/regression.py "$(HAJIMU)"
+	python3 tests/measurement.py "$(HAJIMU)"
