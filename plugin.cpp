@@ -228,14 +228,21 @@ Value measurementSummary(int,Args a){
     }
     Vec measurements,ci;
     if(!valid.empty()){
-        double avg=average(valid),sd=0,se=0;
-        if(valid.size()>1){
-            Moments m(valid);sd=finiteResult(sqrt(m.var()));se=finiteResult(m.se());
-            double width=finiteResult(se*bm::quantile(bm::complement(bm::students_t(m.n-1),(1-confidence)/2)));
-            ci={confidence,finiteResult(m.mean()-width),finiteResult(m.mean()+width)};
-        }
+        double avg=average(valid);
         sort(valid.begin(),valid.end());
-        measurements={avg,sd,valid.front(),quant(valid,.25),quant(valid,.5),quant(valid,.75),valid.back(),se};
+        measurements={avg,0,valid.front(),quant(valid,.25),quant(valid,.5),quant(valid,.75),valid.back(),0};
+        if(valid.size()>1){
+            // Keep squared deviations and the t interval in scaled units until final rounding.
+            int exponent=0;
+            frexp(max(abs(valid.front()),abs(valid.back())),&exponent);
+            for(double& x:valid) x=scalbn(x,-exponent);
+            Moments m(valid);
+            measurements[1]=scalbn(sqrt(m.var()),exponent);
+            measurements[7]=scalbn(m.se(),exponent);
+            double center=scalbn(avg,-exponent);
+            double width=m.se()*bm::quantile(bm::complement(bm::students_t(m.n-1),(1-confidence)/2));
+            ci={confidence,finiteResult(scalbn(center-width,exponent)),finiteResult(scalbn(center+width,exponent))};
+        }
         for(double x:measurements)finiteResult(x);
     }
     // 値を全て確認してから返却配列を構築する。
