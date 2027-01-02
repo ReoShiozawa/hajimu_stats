@@ -212,6 +212,56 @@ Value meanCI(int,Args a) {
     Moments m(sample(a[0],2));
     return tInterval(m.mean(),m.se(),m.n-1,tail(a[1]));
 }
+
+// 帳票用に、欠損・単位・標本ばらつき・計器刻みを混同しない固定契約。
+Value measurementSummary(int,Args a){
+    auto unit=str(a[1]);check(!unit.empty()&&unit.size()<=64,"単位ラベルは1〜64バイトです");
+    const auto confidence=prob(num(a[2]),true);
+    const bool hasResolution=a[3].type!=VALUE_NULL;
+    const double resolution=hasResolution?num(a[3]):0.;
+    check(!hasResolution||resolution>0,"計器の刻みは正の値です");
+    int n=vectorLength(a[0]);check(n>=0&&n<=1000000,"測定数の上限です");
+    Vec valid;valid.reserve(n);
+    for(int i=0;i<n;++i){
+        if(a[0].type==VALUE_ARRAY&&at(a[0],i).type==VALUE_NULL)continue;
+        valid.push_back(element(a[0],i));
+    }
+    Vec measurements,ci;
+    if(!valid.empty()){
+        double avg=average(valid);
+        sort(valid.begin(),valid.end());
+        measurements={avg,0,valid.front(),quant(valid,.25),quant(valid,.5),quant(valid,.75),valid.back(),0};
+        if(valid.size()>1){
+            // Keep squared deviations and the t interval in scaled units until final rounding.
+            int exponent=0;
+            frexp(max(abs(valid.front()),abs(valid.back())),&exponent);
+            for(double& x:valid) x=scalbn(x,-exponent);
+            Moments m(valid);
+            measurements[1]=scalbn(sqrt(m.var()),exponent);
+            measurements[7]=scalbn(m.se(),exponent);
+            double center=scalbn(avg,-exponent);
+            double width=m.se()*bm::quantile(bm::complement(bm::students_t(m.n-1),(1-confidence)/2));
+            ci={confidence,finiteResult(scalbn(center-width,exponent)),finiteResult(scalbn(center+width,exponent))};
+        }
+        for(double x:measurements)finiteResult(x);
+    }
+    // 値を全て確認してから返却配列を構築する。
+    auto out=hajimu_array();
+    hajimu_array_push(&out,textValue(unit));
+    hajimu_array_push(&out,hajimu_number(n));
+    hajimu_array_push(&out,hajimu_number(valid.size()));
+    hajimu_array_push(&out,hajimu_number(n-valid.size()));
+    if(valid.empty())hajimu_array_push(&out,hajimu_null());
+    else{
+        auto values=hajimu_array();
+        for(size_t i=0;i<measurements.size();++i)
+            hajimu_array_push(&values,valid.size()==1&&(i==1||i==7)?hajimu_null():hajimu_number(measurements[i]));
+        hajimu_array_push(&out,values);
+    }
+    hajimu_array_push(&out,ci.empty()?hajimu_null():arrayResult(ci));
+    hajimu_array_push(&out,hasResolution?arrayResult({resolution,resolution/2}):hajimu_null());
+    return out;
+}
 Value pairedCI(int,Args a) {
     auto m=differences(a);
     return tInterval(m.mean(),m.se(),m.n-1,tail(a[2]));
@@ -589,6 +639,7 @@ PLUGIN("hajimu_stats",
     API("適合度検定","chi_square_gof",goodness,2),
     API("一元配置分散分析","anova",anova,1),
     API("平均信頼区間","mean_ci",meanCI,2),
+    API("計測要約","measurement_summary",measurementSummary,4),
     API("平均差信頼区間","welch_ci",welch,3),
     API("対応差信頼区間","paired_ci",pairedCI,3),
     API("比率信頼区間","wilson_ci",wilson,3),
